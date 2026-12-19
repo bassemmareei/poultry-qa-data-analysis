@@ -1,0 +1,90 @@
+================================================================================
+Day 7: Power BI Data Modeling (Star Schema) & Core DAX Measures
+Dataset: Poultry_QA_Cleaned_Day2.xlsx (Table: Cleaned_Quality_Logs)
+================================================================================
+
+-- 1) Dim_Farms (Enter Data in Power BI -> Home -> Enter Data)
+-- Columns: Farm_Name | Region | Capacity_Birds | Supervisor
+-- Farm A | Nubaria        | 120000 | QA Team 1
+-- Farm B | Sadat City     | 95000  | QA Team 2
+-- Farm C | Wadi El-Natrun | 140000 | QA Team 3
+-- Farm D | Badr City      | 85000  | QA Team 4
+
+-- 2) Dim_Date (Modeling -> New Table)
+Dim_Date = 
+ADDCOLUMNS (
+    CALENDAR ( DATE ( 2026, 6, 1 ), DATE ( 2026, 11, 30 ) ),
+    "Year", YEAR ( [Date] ),
+    "Month_Number", MONTH ( [Date] ),
+    "Month_Name", FORMAT ( [Date], "MMM" ),
+    "Month_Year", FORMAT ( [Date], "YYYY-MM" ),
+    "Quarter", "Q" & FORMAT ( [Date], "Q" )
+)
+
+-- Note: After creating Dim_Date, mark it as Date Table (Table tools -> Mark as date table -> Date)
+-- Sort Month_Name by Month_Number, and create 1:* relationships:
+--   Dim_Date[Date] -> Cleaned_Quality_Logs[Inspection_Date]
+--   Dim_Farms[Farm_Name] -> Cleaned_Quality_Logs[Farm_Name]
+
+================================================================================
+-- 3) Core DAX Measures (Create a blank table named "_Measures" -> New Measure)
+================================================================================
+
+Total Inspections = 
+COUNTROWS ( Cleaned_Quality_Logs )
+
+Total Issues = 
+CALCULATE (
+    COUNTROWS ( Cleaned_Quality_Logs ),
+    Cleaned_Quality_Logs[Issue_Category] <> "No Issue"
+)
+
+Closed CAPAs = 
+CALCULATE (
+    COUNTROWS ( Cleaned_Quality_Logs ),
+    Cleaned_Quality_Logs[CAPA_Status] = "Closed"
+)
+
+Overdue CAPAs = 
+CALCULATE (
+    COUNTROWS ( Cleaned_Quality_Logs ),
+    Cleaned_Quality_Logs[CAPA_Status] = "Overdue"
+)
+
+CAPA Closure Rate % = 
+DIVIDE (
+    [Closed CAPAs],
+    CALCULATE (
+        COUNTROWS ( Cleaned_Quality_Logs ),
+        Cleaned_Quality_Logs[CAPA_Status] <> "N/A"
+    ),
+    0
+)
+
+Avg Days to Close = 
+CALCULATE (
+    AVERAGE ( Cleaned_Quality_Logs[Days_To_Close] ),
+    Cleaned_Quality_Logs[CAPA_Status] = "Closed"
+)
+
+Total Water Excess (L) = 
+CALCULATE (
+    SUM ( Cleaned_Quality_Logs[Water_Variance_L] ),
+    Cleaned_Quality_Logs[Water_Variance_L] > 0
+)
+
+Water Excess per 10k Birds (L) = 
+DIVIDE (
+    [Total Water Excess (L)],
+    DIVIDE ( SUM ( Dim_Farms[Capacity_Birds] ), 10000 ),
+    0
+)
+
+Issues MoM % = 
+VAR PrevMonthIssues =
+    CALCULATE (
+        [Total Issues],
+        DATEADD ( Dim_Date[Date], -1, MONTH )
+    )
+RETURN
+DIVIDE ( [Total Issues] - PrevMonthIssues, PrevMonthIssues, BLANK () )
